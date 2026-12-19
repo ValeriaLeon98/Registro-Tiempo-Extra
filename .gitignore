@@ -1,0 +1,7 @@
+node_modules/
+.datos-locales/
+.netlify/
+*.log
+prueba-horas-extra.html
+entregables/
+*.zip

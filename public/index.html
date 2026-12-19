@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Control de Horas Extra - Laboratorio Óptico Ópticas Jiménez</title>
+<meta name="theme-color" content="#0b1629">
+<link rel="icon" href="/img/icono-32.png">
+<link rel="apple-touch-icon" href="/img/icono-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div class="portada oscura" id="portada" data-modo="inicio">
+  <img class="fondo" src="/img/fondo-laboratorio.jpg" alt="" aria-hidden="true" decoding="async">
+  <div class="velo" aria-hidden="true"></div>
+
+  <header class="cabeza-portada">
+    <div class="logo-blanco entra" style="--i:0"><img src="/img/logo-opticas-jimenez.png" alt="Ópticas Jiménez"></div>
+    <h1 class="entra" style="--i:1">Control de Horas Extra</h1>
+    <p class="sub entra" style="--i:2">Laboratorio Óptico Ópticas Jiménez · Costa&nbsp;Rica</p>
+  </header>
+
+  <main>
+    <p class="pregunta entra" style="--i:3" id="t-quien">¿Quién ingresa?</p>
+    <nav class="circulos" aria-labelledby="t-quien">
+      <a class="circulo entra" style="--i:4" id="c-colab" href="/registro">
+        <span class="aro" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.2 3.6-7 8-7s8 2.8 8 7"/></svg></span>
+        <b>Colaborador</b>
+        <small>Registrar o consultar<br>horas extra</small>
+      </a>
+      <button type="button" class="circulo entra" style="--i:5" id="c-jefe" aria-expanded="false" aria-controls="caja-login">
+        <span class="aro" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4"/><path d="M9 13l2 2 4-4"/></svg></span>
+        <b>Jefatura de<br>Producción</b>
+        <small>Aprobar solicitudes<br>y descargar el Excel</small>
+      </button>
+    </nav>
+
+    <section id="caja-login" class="caja-portada" aria-labelledby="t-login" hidden>
+      <button type="button" class="volver" id="volver" aria-label="Volver al inicio">← Volver</button>
+      <span class="icono-jefe" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4"/><path d="M9 13l2 2 4-4"/></svg></span>
+      <h2 id="t-login">Jefatura de Producción</h2>
+      <p class="ayuda-login">Ingrese con su correo y contraseña.</p>
+      <form id="f-login" autocomplete="on" novalidate>
+        <div class="campo"><label for="email">Correo</label><input id="email" type="email" autocomplete="username" placeholder="usuario@gruponoma.com" required></div>
+        <div class="campo"><label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password" required></div>
+        <div id="login-error" class="aviso rojo oculto"></div>
+        <button class="boton ancho" type="submit">Ingresar</button>
+      </form>
+    </section>
+  </main>
+  <footer class="pie entra" style="--i:6">Cálculo según Código de Trabajo de Costa Rica (arts. 135–152). Uso interno.</footer>
+</div>
+<div class="cortina" id="cortina" aria-hidden="true"></div>
+<script type="module">
+import { api, $ } from '/js/comun.js';
+const portada = $('#portada');
+const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mostrarError = (msg) => { const e = $('#login-error'); e.textContent = msg; e.classList.toggle('oculto', !msg); };
+let sesion = null;
+// No se redirige automáticamente: en una tableta compartida, el colaborador debe poder llegar al formulario.
+try { sesion = (await api('yo')).usuario; } catch { /* sin sesión */ }
+
+// Cortina circular que sale desde el elemento tocado y luego cambia de página
+function salirHacia(url, desde) {
+  if (reducido) { location.href = url; return; }
+  const r = desde.getBoundingClientRect();
+  const cortina = $('#cortina');
+  cortina.style.setProperty('--x', `${r.left + r.width / 2}px`);
+  cortina.style.setProperty('--y', `${r.top + r.height / 2}px`);
+  requestAnimationFrame(() => cortina.classList.add('abierta'));
+  setTimeout(() => { location.href = url; }, 560);
+}
+
+// Colaborador: el círculo se enciende, el otro se aparta y la cortina lleva al formulario
+$('#c-colab').addEventListener('click', (e) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; // abrir en otra pestaña: normal
+  e.preventDefault();
+  portada.classList.add('eligiendo'); $('#c-colab').classList.add('elegido');
+  setTimeout(() => salirHacia('/registro', $('#c-colab .aro')), reducido ? 0 : 220);
+});
+
+// Jefatura de Producción: el círculo se transforma en el ícono de la tarjeta de ingreso
+function cambiarModo(modo, { historial = true } = {}) {
+  if (modo === 'jefatura' && sesion) { salirHacia('/panel', $('#c-jefe .aro')); return; }
+  if (portada.dataset.modo === modo) return;
+  const aplicar = () => {
+    portada.dataset.modo = modo;
+    portada.classList.toggle('volviendo', modo === 'inicio');
+    $('#caja-login').hidden = modo !== 'jefatura';
+    $('#c-jefe').setAttribute('aria-expanded', String(modo === 'jefatura'));
+  };
+  const enfocar = () => (modo === 'jefatura' ? $('#email') : $('#c-jefe')).focus({ preventScroll: true });
+  if (document.startViewTransition && !reducido) document.startViewTransition(aplicar).finished.then(enfocar, enfocar);
+  else { aplicar(); enfocar(); }
+  if (historial) {
+    try {
+      if (modo === 'jefatura') history.pushState({ modo }, '', '#jefatura');
+      else if (history.state?.modo === 'jefatura') history.back();
+      else if (location.hash === '#jefatura') history.replaceState(null, '', location.pathname);
+    } catch { /* vista previa sin historial */ }
+  }
+}
+$('#c-jefe').addEventListener('click', () => cambiarModo('jefatura'));
+$('#volver').addEventListener('click', () => cambiarModo('inicio'));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && portada.dataset.modo === 'jefatura') cambiarModo('inicio'); });
+addEventListener('popstate', () => cambiarModo(location.hash === '#jefatura' ? 'jefatura' : 'inicio', { historial: false }));
+// Al volver con el botón "atrás" desde otra página, la portada se muestra como al inicio
+addEventListener('pageshow', (e) => { if (e.persisted) { portada.classList.remove('eligiendo'); $('#c-colab').classList.remove('elegido'); $('#cortina').classList.remove('abierta'); } });
+if (location.hash === '#jefatura') cambiarModo('jefatura', { historial: false });
+
+$('#f-login').addEventListener('submit', async (e) => {
+  e.preventDefault(); mostrarError('');
+  const b = e.submitter || $('#f-login button[type=submit]'); b.disabled = true;
+  try {
+    await api('login', { metodo: 'POST', cuerpo: { email: $('#email').value, clave: $('#clave').value } });
+    salirHacia('/panel', b);
+  } catch (err) { mostrarError(err.message); b.disabled = false; }
+});
+</script>
+</body>
+</html>

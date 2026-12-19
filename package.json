@@ -1,0 +1,28 @@
+{
+  "name": "horas-extra",
+  "version": "1.0.0",
+  "description": "Control de Horas Extra - Laboratorio Óptico Ópticas Jiménez (Netlify)",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
+    "dev": "node dev-server.mjs",
+    "prueba": "node demo/construir.mjs",
+    "final": "node demo/construir.mjs --final"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12",
+    "jszip": "^3.10.2",
+    "nodemailer": "^10.6.5"
+  },
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "buffer": "^6.0.3",
+    "esbuild": "^0.28.2"
+  }
+}

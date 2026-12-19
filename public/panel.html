@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Panel de Horas Extra - Ópticas Jiménez</title>
+<meta name="theme-color" content="#12284a">
+<link rel="icon" href="/img/icono-32.png">
+<link rel="apple-touch-icon" href="/img/icono-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="aparece">
+<header class="encabezado">
+  <div class="fila">
+    <a href="/panel"><img class="logo" src="/img/logo-opticas-jimenez.png" alt="Ópticas Jiménez"></a>
+    <div class="titulo"><b>Control de Horas Extra</b><span>Laboratorio Óptico Ópticas Jiménez</span></div>
+    <div class="usuario-chip">
+      <span id="yo-nombre" class="solo-escritorio"></span>
+      <button class="boton claro mini" id="btn-salir" type="button">Salir</button>
+    </div>
+  </div>
+  <nav class="nav" id="nav" aria-label="Secciones">
+    <button data-vista="registros" class="activo">Registros</button>
+    <button data-vista="totales">Totales</button>
+    <button data-vista="cortes">Cortes y reportes</button>
+    <button data-vista="colaboradores">Colaboradores</button>
+    <button data-vista="config" data-admin>Configuración</button>
+    <button data-vista="usuarios" data-admin>Usuarios</button>
+    <button data-vista="cuenta">Mi cuenta</button>
+  </nav>
+</header>
+
+<main class="contenedor" id="vista" aria-live="polite">
+  <div class="tarjeta centro suave">Cargando…</div>
+</main>
+
+<script type="module" src="/js/panel.js"></script>
+</body>
+</html>

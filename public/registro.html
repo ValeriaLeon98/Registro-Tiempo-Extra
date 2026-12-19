@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Registro de Horas Extra - Ópticas Jiménez</title>
+<meta name="theme-color" content="#12284a">
+<link rel="icon" href="/img/icono-32.png">
+<link rel="apple-touch-icon" href="/img/icono-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="aparece">
+<header class="encabezado">
+  <div class="fila">
+    <a href="/"><img class="logo" src="/img/logo-opticas-jimenez.png" alt="Ópticas Jiménez"></a>
+    <div class="titulo"><b>Registro de Horas Extra</b><span>Laboratorio Óptico Ópticas Jiménez</span></div>
+    <img src="/img/logo-j.png" alt="" style="height:40px;width:40px;border-radius:8px">
+  </div>
+</header>
+
+<main class="contenedor angosto">
+  <div id="aviso-jefatura" class="aviso info oculto"></div>
+
+  <nav class="pestanas-colab" role="tablist" aria-label="Opciones del colaborador">
+    <button type="button" role="tab" id="tab-registrar" aria-controls="vista-registrar" aria-selected="true" class="activo">⏱ Registrar horas extra</button>
+    <button type="button" role="tab" id="tab-consultar" aria-controls="vista-consultar" aria-selected="false">🔎 Consultar horas extra</button>
+  </nav>
+
+  <div id="vista-registrar" role="tabpanel" aria-labelledby="tab-registrar">
+  <form id="formulario" novalidate>
+    <section class="tarjeta">
+      <h2><span class="paso">1</span> Identificación</h2>
+      <div class="aviso info recordatorio">📝 <b>Recuerde:</b> escriba su <b>nombre completo</b> (nombre y dos apellidos) tal como aparece en planilla, y su código de colaborador.</div>
+      <div class="rejilla dos">
+        <div class="campo"><label for="codigo">Código de colaborador <span class="req">*</span></label><input id="codigo" inputmode="numeric" autocomplete="off" maxlength="20" required><div id="info-codigo" class="ayuda"></div></div>
+        <div class="campo"><label for="nombre">Nombre completo <span class="req">*</span></label><input id="nombre" autocomplete="name" maxlength="120" required placeholder="Ej.: María José Rodríguez Mora"></div>
+      </div>
+      <div class="campo"><label for="turno">Turno <span class="req">*</span></label><select id="turno" required></select></div>
+    </section>
+
+    <section class="tarjeta">
+      <h2><span class="paso">2</span> Jornada</h2>
+      <div class="campo">
+        <label for="fecha">Fecha de la jornada <span class="req">*</span></label>
+        <input id="fecha" type="date" required>
+        <div class="ayuda" id="ayuda-fecha">Elija el día que trabajó. Si su jornada pasó la medianoche, use la fecha en que <b>entró</b>.</div>
+      </div>
+      <div class="campo"><label>¿Trabajó su día libre? <span class="req">*</span></label>
+        <div class="si-no"><label><input type="radio" name="libre" value="no" checked> No</label><label><input type="radio" name="libre" value="si"> Sí</label></div>
+        <div id="info-libre" class="ayuda">Si trabajó en su día de descanso marque <b>Sí</b>: no se pide horario asignado, se reportan <b id="fijas-libre">8</b> h de día libre y su jefatura lo aprueba o no.</div>
+      </div>
+      <div id="caja-horario">
+        <label>Horario asignado <span class="req">*</span></label>
+        <div class="rejilla dos">
+          <div class="campo"><input id="horarioInicio" type="time" aria-label="Inicio del horario asignado" required></div>
+          <div class="campo"><input id="horarioFin" type="time" aria-label="Fin del horario asignado" required></div>
+        </div>
+        <div class="chips" id="chips-horario"></div>
+      </div>
+      <label style="margin-top:12px">Hora real <span class="req">*</span></label>
+      <div class="rejilla dos">
+        <div class="campo"><label for="entrada" class="suave pequeno">Entrada</label><input id="entrada" type="time" required></div>
+        <div class="campo"><label for="salida" class="suave pequeno">Salida</label><input id="salida" type="time" required></div>
+      </div>
+      <div id="aviso-medianoche" class="aviso info oculto">La salida es al día siguiente (jornada que cruza la medianoche).</div>
+      <div id="resultado-auto" class="resultado-auto vacio" aria-live="polite">
+        <div class="res-titulo">Tiempo extra realizado</div>
+        <div class="res-valor">—</div>
+        <div class="res-detalle">Se calcula solo con su hora de entrada y de salida.</div>
+      </div>
+      <details class="fracciones" style="margin-top:8px"><summary>Ver tabla de fracciones de hora</summary><img src="/img/tabla-fracciones.png" alt="Tabla de fracciones: 0.25 = 15 minutos, 0.50 = 30 minutos, 0.75 = 45 minutos, 1.00 = 1 hora"></details>
+    </section>
+
+    <section class="tarjeta">
+      <h2><span class="paso">3</span> Motivo de la hora extra</h2>
+      <div class="campo"><label for="motivoCategoria">Motivo de la hora extra <span class="req">*</span></label><select id="motivoCategoria" required></select></div>
+      <div class="campo"><label for="motivo">Detalle del motivo <span class="req">*</span></label><textarea id="motivo" maxlength="500" placeholder="Ej.: cubrir vacaciones de un compañero en biselado" required></textarea></div>
+    </section>
+
+    <section class="tarjeta">
+      <h2><span class="paso">4</span> Feriado</h2>
+      <div class="campo"><label>¿Trabajó un día feriado? <span class="req">*</span></label>
+        <div class="si-no"><label><input type="radio" name="feriado" value="no" checked> No</label><label><input type="radio" name="feriado" value="si"> Sí</label></div>
+        <div id="info-feriado" class="ayuda"></div>
+      </div>
+    </section>
+
+    <div id="errores" class="aviso rojo oculto"></div>
+    <button type="submit" class="boton rojo ancho" id="btn-resumen">Revisar resumen antes de enviar</button>
+  </form>
+
+  <section id="exito" class="tarjeta oculto centro" aria-live="polite"></section>
+  </div>
+
+  <div id="vista-consultar" role="tabpanel" aria-labelledby="tab-consultar" class="oculto">
+    <form id="f-consulta" class="tarjeta" novalidate>
+      <h2>Consultar mis horas extra</h2>
+      <p class="suave pequeno">Escriba su código de colaborador y verá todas sus horas extra <b>aprobadas</b>, ordenadas por corte de pago.</p>
+      <div class="campo"><label for="q-codigo">Código de colaborador <span class="req">*</span></label>
+        <div class="fila-consulta"><input id="q-codigo" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="Ej.: 112705" required><button class="boton" type="submit">Consultar</button></div>
+      </div>
+    </form>
+    <section id="resultado-consulta" aria-live="polite"></section>
+  </div>
+  <p class="centro pequeno suave" style="margin-top:20px"><a href="/">Volver al inicio</a></p>
+</main>
+<script type="module" src="/js/registro.js"></script>
+</body>
+</html>

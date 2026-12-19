@@ -1,0 +1,13 @@
+{
+  "name": "Control de Horas Extra - Ópticas Jiménez",
+  "short_name": "Horas Extra",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f5f9",
+  "theme_color": "#12284a",
+  "lang": "es-CR",
+  "icons": [
+    { "src": "/img/icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/img/icono-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
