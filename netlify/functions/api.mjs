@@ -9,7 +9,7 @@ import {
   completarParams, validarColaborador, bitacora, paramsPara, claveDoc,
 } from '../lib/datos.mjs';
 import {
-  crearRegistro, accionRegistros, corregirRegistro, cerrarCorte, reasignarSinCorte, recalcularPendientes, buscarColaboradorPublico, consultarHorasAprobadas, limitarConsultas,
+  crearRegistro, accionRegistros, corregirRegistro, cerrarCorte, reasignarSinCorte, recalcularPendientes, buscarColaboradorPublico, consultarSolicitudes, limitarConsultas,
 } from '../lib/registros.mjs';
 import { generarExcel, nombreArchivo } from '../lib/excel.mjs';
 import { correoConfigurado, enviarResumenDiario, construirResumenes } from '../lib/correo.mjs';
@@ -152,10 +152,10 @@ async function manejar(req, ip = '') {
     const c = await buscarColaboradorPublico(b.codigo);
     return json(c ? { encontrado: true, grupo: c.grupo, modalidad: c.modalidad, diaLibre: c.diaLibre, horarioInicio: c.horarioInicio, horarioFin: c.horarioFin } : { encontrado: false });
   }
-  if (es('POST', 'public/consulta')) { // solo con el código: horas aprobadas por corte
+  if (es('POST', 'public/consulta')) { // solo con el código: todas sus solicitudes por corte, con estado
     const b = await cuerpo(req);
     await limitarConsultas(ip);
-    return json({ ok: true, ...(await consultarHorasAprobadas(b.codigo)) });
+    return json({ ok: true, ...(await consultarSolicitudes(b.codigo)) });
   }
   if (es('POST', 'public/registro')) {
     const b = await cuerpo(req);

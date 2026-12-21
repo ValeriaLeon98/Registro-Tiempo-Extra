@@ -106,10 +106,11 @@ export async function limitarConsultas(ip, max = 100, ventanaMin = 10) {
 }
 
 /**
- * Consulta pública: con solo el código del colaborador, todas sus horas extra APROBADAS, agrupadas por corte
- * (el más reciente primero), con totales. Además dice cuántas solicitudes siguen en validación o fueron rechazadas.
+ * Consulta pública: con solo el código del colaborador, TODAS sus solicitudes (aprobadas, en validación y no aprobadas),
+ * agrupadas por corte (el más reciente primero), con día, horario registrado, horas y estado.
+ * `totales` suma solo lo aprobado (lo que se paga); `totalesValidacion` suma lo que sigue en validación.
  */
-export async function consultarHorasAprobadas(codigo) {
+export async function consultarSolicitudes(codigo) {
   const c = normalizarCodigo(codigo);
   if (!c) throw new HttpError(400, 'Escriba su código de colaborador.');
   const [cortes, colaboradores] = await Promise.all([obtenerCortes(), obtenerColaboradores()]);
@@ -126,12 +127,15 @@ export async function consultarHorasAprobadas(codigo) {
     for (const k of Object.keys(t)) t[k] = Math.round(t[k] * 100) / 100;
     return t;
   };
+  const de = (lista, estado) => lista.filter((x) => x.estado === estado);
   const porCorte = new Map();
-  for (const r of suyos.filter((x) => x.estado === 'aprobada')) {
+  for (const r of suyos) {
     const h = r.calc?.horas || {};
     const item = {
-      solicitud: r.comprobante, fecha: r.fecha, entrada: r.entrada, salida: r.salida, turno: r.turno, motivo: r.motivoCategoria || '',
-      tipoJornada: r.calc?.tipoJornada, categoria: r.calc?.categoria, aprobadoEn: r.aprobadoEn || null, tardio: !!r.tardio, corregido: !!r.corregido,
+      solicitud: r.comprobante, estado: r.estado, fecha: r.fecha, entrada: r.entrada, salida: r.salida, turno: r.turno, motivo: r.motivoCategoria || '',
+      tipoJornada: r.calc?.tipoJornada, categoria: r.calc?.categoria, horasTrabajadas: r.calc?.horasTrabajadas ?? null,
+      enviadoEn: r.enviadoEn || null, aprobadoEn: r.aprobadoEn || null, tardio: !!r.tardio, corregido: !!r.corregido,
+      ...(r.estado === 'rechazada' ? { motivoRechazo: r.motivoRechazo || '' } : {}),
       horas: { extras: h.extras || 0, extrasDiaLibre: h.extrasDiaLibre || 0, diaLibre: h.diaLibre || 0, feriado: h.feriado || 0, extrasFeriado: h.extrasFeriado || 0, nocturnas: h.nocturnas || 0 },
     };
     if (!porCorte.has(r.corteId || '')) porCorte.set(r.corteId || '', []);
@@ -139,19 +143,22 @@ export async function consultarHorasAprobadas(codigo) {
   }
   const grupos = [...porCorte].map(([id, lista]) => {
     const k = cortes.find((x) => x.id === id);
-    lista.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0));
+    lista.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : (b.entrada || '').localeCompare(a.entrada || '')));
     return {
       corte: k ? { nombre: k.nombre, inicio: k.inicio, fin: k.fin, fechaPago: k.fechaPago, estado: k.estado, archivo: nombreArchivo(k, 'final') } : null,
-      registros: lista, totales: sumar(lista),
+      registros: lista, totales: sumar(de(lista, 'aprobada')), totalesValidacion: sumar(de(lista, 'pendiente')),
     };
   }).sort((a, b) => ((b.corte?.fin || '9999') > (a.corte?.fin || '9999') ? 1 : -1));
+  const todos = grupos.flatMap((g) => g.registros);
   return {
     codigo: c, nombre: nombreCorto(colab?.nombre || suyos[0]?.nombre),
-    cortes: grupos, totales: sumar(grupos.flatMap((g) => g.registros)), aprobadas: grupos.reduce((s, g) => s + g.registros.length, 0),
-    enValidacion: suyos.filter((r) => r.estado === 'pendiente').length,
-    rechazadas: suyos.filter((r) => r.estado === 'rechazada').length,
+    cortes: grupos, solicitudes: todos.length,
+    totales: sumar(de(todos, 'aprobada')), totalesValidacion: sumar(de(todos, 'pendiente')),
+    aprobadas: de(todos, 'aprobada').length, enValidacion: de(todos, 'pendiente').length, rechazadas: de(todos, 'rechazada').length,
   };
 }
+/** Nombre anterior, se conserva por compatibilidad. */
+export const consultarHorasAprobadas = consultarSolicitudes;
 
 /**
  * Crea un registro (formulario público o jefatura). La fecha es abierta: el colaborador elige el día que trabajó

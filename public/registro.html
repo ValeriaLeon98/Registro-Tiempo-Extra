@@ -33,7 +33,7 @@
       <h2><span class="paso">1</span> Identificación</h2>
       <div class="aviso info recordatorio">📝 <b>Recuerde:</b> escriba su <b>nombre completo</b> (nombre y dos apellidos) tal como aparece en planilla, y su código de colaborador.</div>
       <div class="rejilla dos">
-        <div class="campo"><label for="codigo">Código de colaborador <span class="req">*</span></label><input id="codigo" inputmode="numeric" autocomplete="off" maxlength="20" required><div id="info-codigo" class="ayuda"></div></div>
+        <div class="campo"><label for="codigo">Código de colaborador <span class="req">*</span></label><input id="codigo" inputmode="numeric" autocomplete="off" maxlength="20" required><div id="info-codigo" class="ayuda"></div><div id="mis-solicitudes" class="mis-solicitudes oculto" aria-live="polite"></div></div>
         <div class="campo"><label for="nombre">Nombre completo <span class="req">*</span></label><input id="nombre" autocomplete="name" maxlength="120" required placeholder="Ej.: María José Rodríguez Mora"></div>
       </div>
       <div class="campo"><label for="turno">Turno <span class="req">*</span></label><select id="turno" required></select></div>
@@ -95,8 +95,8 @@
 
   <div id="vista-consultar" role="tabpanel" aria-labelledby="tab-consultar" class="oculto">
     <form id="f-consulta" class="tarjeta" novalidate>
-      <h2>Consultar mis horas extra</h2>
-      <p class="suave pequeno">Escriba su código de colaborador y verá todas sus horas extra <b>aprobadas</b>, ordenadas por corte de pago.</p>
+      <h2>Consultar mis solicitudes de horas extra</h2>
+      <p class="suave pequeno">Escriba su código de colaborador y verá <b>todas sus solicitudes</b> de horas extra (aprobadas, en validación y no aprobadas) con el día, el horario registrado y las horas, ordenadas por corte de pago.</p>
       <div class="campo"><label for="q-codigo">Código de colaborador <span class="req">*</span></label>
         <div class="fila-consulta"><input id="q-codigo" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="Ej.: 112705" required><button class="boton" type="submit">Consultar</button></div>
       </div>

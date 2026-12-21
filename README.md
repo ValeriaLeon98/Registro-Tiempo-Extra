@@ -6,11 +6,11 @@ Aplicación web (celular y computadora) para registrar, aprobar y reportar horas
 |---|---|
 | `/` | Inicio con foto del laboratorio y dos círculos: **Colaborador** (abre el formulario con una transición circular) y **Jefatura de Producción** (el círculo se transforma en la tarjeta de ingreso; correo y contraseña, también para administración; `/#jefatura` la abre directo) |
 | `/registro` | Formulario del colaborador, con la pestaña *Consultar horas extra* (compártalo por WhatsApp o con un código QR) |
-| `/registro#consultar` | Consulta directa de horas aprobadas (solo con el código) |
+| `/registro#consultar` | Consulta directa de todas sus solicitudes y su estado (solo con el código) |
 | `/panel` | Panel de jefaturas y administración |
 
 ## Publicación en GitHub Pages
-La aplicación en un solo archivo (`docs/index.html`) se publica en **https://valerialeon98.github.io/Registro-Tiempo-Extra/** (*Settings → Pages → Deploy from a branch → main, carpeta /docs*).
+La aplicación en un solo archivo (`index.html` en la raíz, con una copia idéntica en `docs/index.html`) se publica en **https://valerialeon98.github.io/Registro-Tiempo-Extra/** (*Settings → Pages → Deploy from a branch → main*; funciona con la carpeta "/ (root)" o "/docs"). Formulario: `…/Registro-Tiempo-Extra/#/registro`.
 - Formulario del colaborador: `…/Registro-Tiempo-Extra/#/registro` · Panel: `…/#/panel`
 - En GitHub Pages los datos quedan **en el navegador del equipo donde se usa** (no se comparten entre celulares). Úsela en un equipo fijo del laboratorio y descargue el Excel de cada corte como respaldo. Para que cada operario registre desde su celular, conecte este mismo repositorio a Netlify (sección 1, opción A).
 
@@ -38,7 +38,7 @@ npx netlify-cli deploy --prod
 ```
 
 ### Opción C — Solo GitHub Pages con `docs/index.html` (NO recomendada para operar)
-`docs/index.html` es la aplicación completa en **un solo archivo**, sin la barra ni la guía de prueba y sin datos de ejemplo (se regenera con `npm run final`). En GitHub: *Settings → Pages → Branch: main, carpeta /docs*.
+`index.html` (raíz) y `docs/index.html` son la aplicación completa en **un solo archivo**, idénticos, sin la barra ni la guía de prueba y sin datos de ejemplo (se regeneran con `npm run final`). En GitHub: *Settings → Pages → Branch: main*, carpeta "/ (root)" (la dirección queda sin `/docs/`) o "/docs".
 Limitaciones que debe aceptar antes de usarla:
 - **No es multiusuario**: GitHub Pages no ejecuta el servidor. Los datos quedan en el navegador de cada equipo; lo que un operario registra en su celular **no le llega** a la jefatura. Solo sirve en **un único equipo compartido** (p. ej. una computadora del laboratorio).
 - **Sin seguridad real**: las contraseñas y aprobaciones se validan dentro del mismo navegador; quien sepa usar las herramientas del navegador puede alterar los datos.
@@ -76,8 +76,9 @@ Los datos se guardan en **Netlify Blobs** (incluido en Netlify, no requiere base
   - Si trabajó menos de una jornada ordinaria y se reportan las 8 h fijas, queda la alerta amarilla *Horas fijas* para que la jefatura confirme.
   - Si se registra más de 30 minutos antes de la hora de salida, queda la alerta *Registro anticipado* para que la jefatura confirme que esas horas sí se trabajaron.
   - Un código que no está en la lista o un nombre que no coincide **no bloquean el envío**: la jefatura ve una alerta (roja si el código no existe) antes de aprobar. Si se aprueba un código fuera de lista, sale en el Excel con el nombre escrito y el comentario "Código no registrado"; lo correcto es agregarlo en *Colaboradores*.
-- **Consultar horas extra**: el colaborador escribe **solo su código** y ve todas sus horas extra **aprobadas**, agrupadas por corte (fecha de pago y Excel donde van), con totales de extras, día libre y feriado. Si tiene solicitudes en validación o rechazadas, ve cuántas (sin detalle).
-  - Privacidad: cualquiera que conozca un código puede ver las horas aprobadas de esa persona. Por eso se muestra solo el primer nombre con iniciales y hay un límite de 100 consultas cada 10 minutos por conexión, para impedir que se recorran los códigos uno tras otro. Si RR. HH. considera sensibles esas horas, agregue un segundo dato (p. ej. últimos 4 dígitos de la cédula).
+- **Consultar horas extra**: el colaborador escribe **solo su código** y ve **todas sus solicitudes**, agrupadas por corte (fecha de pago y Excel donde van): **aprobadas**, **en validación** y **no aprobadas** (con el motivo que escribió la jefatura). Cada una muestra el día, el horario registrado (entrada–salida), las horas registradas, las horas extra (y día libre, feriado o nocturnas), el número de solicitud y cuándo se envió. El total grande suma solo lo aprobado; lo que sigue en validación se muestra aparte.
+- **Resumen en el formulario**: al escribir el código en *Registrar horas extra*, el colaborador ve sus 3 solicitudes más recientes con su estado y el enlace *Ver todas mis solicitudes*; así no registra dos veces el mismo día.
+  - Privacidad: cualquiera que conozca un código puede ver las solicitudes de esa persona. Por eso se muestra solo el primer nombre con iniciales y hay un límite de 100 consultas cada 10 minutos por conexión, para impedir que se recorran los códigos uno tras otro. Si RR. HH. considera sensibles esas horas, agregue un segundo dato (p. ej. últimos 4 dígitos de la cédula).
 - **Cálculo** (todo configurable con fecha de vigencia en *Configuración*):
   - Franja diurna 05:00–19:00, nocturna 19:00–05:00; jornada nocturna si 3,5 h o más caen en la noche.
   - Máximos diarios: diurna 8 h, mixta 7 h y nocturna 6 h; la jornada acumulativa es configurable por grupo.
@@ -121,7 +122,7 @@ npm run dev
 ```bash
 npm run prueba
 ```
-`npm run final` genera `docs/index.html`: la misma aplicación en un solo archivo, sin barra ni guía de prueba y sin datos de ejemplo (vea la *Opción C*).
+`npm run final` genera `docs/index.html` e `index.html` (raíz, idéntico): la misma aplicación en un solo archivo, sin barra ni guía de prueba y sin datos de ejemplo (vea la *Opción C*).
 
 `npm run prueba` genera `prueba-horas-extra.html`: un solo archivo que corre la aplicación completa en el navegador (Chrome o Edge), con datos de ejemplo guardados solo en ese navegador. Sirve para probar pantallas, cálculos y descargas antes de publicar; no reemplaza a la versión en Netlify (no es multiusuario ni envía correos).
 
@@ -136,4 +137,5 @@ netlify/lib/            Reglas de negocio, autenticación, Excel, correo, almace
 tests/                  Pruebas automáticas
 demo/                   Generador de la página de prueba (npm run prueba)
 docs/index.html         Aplicación en un solo archivo, sin página de prueba (npm run final)
+index.html              Copia idéntica en la raíz, para GitHub Pages sin /docs/ en la dirección
 ```

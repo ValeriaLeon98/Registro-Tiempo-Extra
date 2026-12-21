@@ -1,6 +1,6 @@
 // Genera prueba-horas-extra.html: la aplicación completa en un solo archivo, sin servidor ni publicación.
 // Uso: npm run prueba
-// Con --final (npm run final) genera docs/index.html: la misma aplicación, sin barra ni guía de prueba y sin datos de ejemplo.
+// Con --final (npm run final) genera docs/index.html e index.html (raíz): la misma aplicación, sin barra ni guía de prueba y sin datos de ejemplo.
 import * as esbuild from 'esbuild';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -196,5 +196,7 @@ window.__demoListo.then(function(){mostrar(ruta());}).catch(function(e){marco.in
 </html>`;
 await fs.mkdir(path.dirname(SALIDA), { recursive: true });
 await fs.writeFile(SALIDA, FINAL ? shellFinal : shell);
+// GitHub Pages: la misma aplicación también en la raíz, para que la dirección no lleve /docs/ (sirve con Pages en "/ (root)" o en "/docs").
+if (FINAL) await fs.writeFile(path.join(RAIZ, 'index.html'), shellFinal);
 const kb = Math.round(Buffer.byteLength(FINAL ? shellFinal : shell) / 1024);
-console.log(`Generado ${path.relative(RAIZ, SALIDA)} (${kb} KB) · navegaciones adaptadas: ${Object.entries(paginas).map(([k, v]) => `${k}=${v.n}`).join(', ')}`);
+console.log(`Generado ${path.relative(RAIZ, SALIDA)}${FINAL ? ' e index.html' : ''} (${kb} KB) · navegaciones adaptadas: ${Object.entries(paginas).map(([k, v]) => `${k}=${v.n}`).join(', ')}`);

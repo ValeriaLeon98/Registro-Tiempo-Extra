@@ -199,9 +199,14 @@ test('formulario abierto: código fuera de lista y nombre distinto se aceptan co
   assert.ok(rn.alertasTodas.some((a) => a.codigo === 'CODIGO_NUEVO' && a.nivel === 'rojo'));
   assert.ok(rd.alertasTodas.some((a) => a.codigo === 'NOMBRE_DISTINTO'));
   assert.equal(rn.grupo, 'Turno C');
-  // consulta: solo con el código; mientras nada esté aprobado no hay horas, pero dice cuántas siguen en validación
+  // consulta: solo con el código; la solicitud en validación ya aparece con su día, horario y horas (aún no suma a lo aprobado)
   r = await pub.req('POST', 'public/consulta', { codigo: '555123' });
   assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.aprobadas, 0); assert.equal(r.data.enValidacion, 1);
+  assert.equal(r.data.solicitudes, 1); assert.equal(r.data.totales.extras, 0); assert.equal(r.data.totalesValidacion.extras, 2.5);
+  const enVal = r.data.cortes[0].registros[0];
+  assert.equal(enVal.solicitud, nuevo.solicitud); assert.equal(enVal.estado, 'pendiente');
+  assert.equal(enVal.fecha, sumarDias(lunesPrev, 2)); assert.equal(enVal.entrada, '21:30'); assert.equal(enVal.salida, '06:00');
+  assert.ok(enVal.horasTrabajadas > 0); assert.equal(enVal.horas.extras, 2.5); assert.ok(enVal.enviadoEn);
   assert.equal(r.data.nombre, 'Carlos N. I.', 'solo primer nombre e iniciales');
   r = await pub.req('POST', 'public/consulta', { codigo: '' });
   assert.equal(r.status, 400);
@@ -218,7 +223,12 @@ test('formulario abierto: código fuera de lista y nombre distinto se aceptan co
   assert.equal(r.data.cortes[0].registros[0].solicitud, nuevo.solicitud); assert.equal(r.data.totales.extras, 2.5);
   assert.match(r.data.cortes[0].corte.archivo, /^Extras_al_\d{2}_de_[A-Z][a-z]{2}\.xlsx$/);
   r = await pub.req('POST', 'public/consulta', { codigo: '112705' });
-  assert.ok(r.data.rechazadas >= 1); assert.ok(!r.data.cortes.some((g) => g.registros.some((x) => x.solicitud === distinto.solicitud)), 'la rechazada no aparece como aprobada');
+  assert.ok(r.data.rechazadas >= 1);
+  const rech = r.data.cortes.flatMap((g) => g.registros).find((x) => x.solicitud === distinto.solicitud);
+  assert.ok(rech, 'la no aprobada también aparece en la consulta'); assert.equal(rech.estado, 'rechazada');
+  assert.match(rech.motivoRechazo, /código no corresponde/);
+  const aprobadasSuma = r.data.cortes.flatMap((g) => g.registros).filter((x) => x.estado === 'aprobada').reduce((s, x) => s + x.horas.extras + x.horas.extrasDiaLibre, 0);
+  assert.equal(Math.round(aprobadasSuma * 100) / 100, r.data.totales.extras, 'el total solo suma lo aprobado');
   // el código fuera de lista aprobado sale en la hoja NOCTURNA del Excel
   r = await admin.req('POST', `cortes/${cid}/reporte`, { tipo: 'borrador' });
   const zip = await JSZip.loadAsync(r.data);

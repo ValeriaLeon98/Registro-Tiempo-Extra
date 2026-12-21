@@ -302,6 +302,21 @@ body.aparece > * { animation: aparece .45s ease both; }
 .lh-horas b { display: block; font-size: 1.25rem; color: var(--verde); font-variant-numeric: tabular-nums; }
 .lh-horas span { font-size: .75rem; color: var(--suave); }
 @media (max-width: 520px) { .linea-hora { grid-template-columns: 1fr auto; } .lh-detalle { grid-column: 1 / -1; grid-row: 2; } }
+.linea-hora.estado-pendiente .lh-horas b { color: var(--ambar); }
+.linea-hora.estado-rechazada .lh-horas b { color: #9aa3b2; text-decoration: line-through; }
+.lh-detalle > span:first-child .etq { margin-right: 4px; }
+.lh-detalle .motivo-rechazo { color: var(--rojo); }
+.conteos-consulta { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+.conteos-consulta .etq { font-size: .8rem; padding: 3px 9px; }
+.cc-validacion { margin: 6px 0 2px; color: var(--ambar); }
+.mis-solicitudes { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 10px; background: var(--azul-3); font-size: .88rem; }
+.mis-solicitudes .ms-cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mis-solicitudes .ms-cabeza b { color: var(--navy); margin-right: 4px; }
+.mis-solicitudes ul { list-style: none; margin: 6px 0; padding: 0; }
+.mis-solicitudes li { padding: 4px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; border-top: 1px solid rgba(18,40,74,.08); }
+.mis-solicitudes li:first-child { border-top: 0; }
+.mis-solicitudes li .etq { margin-left: auto; }
+.mis-solicitudes .ms-fecha { display: inline-block; min-width: 92px; font-weight: 700; color: var(--navy); text-transform: capitalize; }
 .resultado-consulta .datos { text-align: left; margin-top: 12px; }
 .estado-grande { display: inline-block; margin: 10px 0 4px; padding: 8px 18px; border-radius: 999px; font-weight: 800; font-size: 1.1rem; }
 .estado-grande.amarillo { background: var(--ambar-2); color: var(--ambar); }

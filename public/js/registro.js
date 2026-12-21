@@ -47,6 +47,7 @@ async function buscarCodigo() {
   const codigo = $('#codigo').value.trim();
   if (codigo === ultimoCodigo) return;
   ultimoCodigo = codigo; estado.colab = null; $('#info-codigo').textContent = '';
+  misSolicitudes(codigo);
   if (!codigo) { recalcular(); return; }
   try {
     const r = await api('public/colaborador', { metodo: 'POST', cuerpo: { codigo } });
@@ -208,8 +209,8 @@ async function enviar(d, modal) {
       <p><span class="etq pendiente">${ESTADO_TXT.pendiente}</span></p>
       <p class="suave">${esc(reg.nombre)} · ${fechaLarga(reg.fecha)}<br>${h2(reg.calc.extras)} h extra · jornada ${TIPO_TXT[reg.calc.tipoJornada].toLowerCase()} · ${CAT_TXT[reg.calc.categoria]}</p>
       ${reg.tardio ? '<div class="aviso amarillo">Se envió después del límite del corte: se pagará en el siguiente corte conservando la fecha real.</div>' : ''}
-      <p class="pequeno suave">Su jefatura o administración la revisará. Cuando la apruebe, la verá en <b>Consultar horas extra</b> con solo su código.</p>
-      <div class="acciones" style="justify-content:center"><button class="boton" id="otra">Registrar otra jornada</button><button class="boton claro" id="ver-estado">Ver mis horas</button>${estado.usuario ? '<a class="boton claro" href="/panel">Volver al panel</a>' : ''}</div>`;
+      <p class="pequeno suave">Su jefatura o administración la revisará. Desde ya puede verla, con todas sus solicitudes, en <b>Consultar horas extra</b> con solo su código.</p>
+      <div class="acciones" style="justify-content:center"><button class="boton" id="otra">Registrar otra jornada</button><button class="boton claro" id="ver-estado">Ver mis solicitudes</button>${estado.usuario ? '<a class="boton claro" href="/panel">Volver al panel</a>' : ''}</div>`;
     ex.classList.remove('oculto');
     ex.scrollIntoView({ behavior: 'smooth' });
     $('#ver-estado').onclick = () => { $('#q-codigo').value = d.codigo; mostrarPestana('consultar'); consultar(); };
@@ -218,6 +219,7 @@ async function enviar(d, modal) {
       for (const id of ['#entrada', '#salida', '#motivo']) $(id).value = '';
       estado.tocado.feriado = false; estado.tocado.fecha = false;
       setRadio('libre', false);
+      ultimoCodigo = null; buscarCodigo();
       recalcular(); window.scrollTo({ top: 0, behavior: 'smooth' });
     };
   } catch (e) {
@@ -269,8 +271,10 @@ function mostrarPestana(cual) {
 $('#tab-registrar').onclick = () => mostrarPestana('registrar');
 $('#tab-consultar').onclick = () => mostrarPestana('consultar');
 
-// ---------- consulta por código: horas aprobadas por corte ----------
+// ---------- consulta por código: todas las solicitudes por corte, con su estado ----------
 const ESTADO_CORTE = { abierto: ['En curso', 'abierto'], cerrado: ['Cerrado', 'cerrado'] };
+const ESTADO_COLAB = { aprobada: ['Aprobada', 'aprobada'], pendiente: ['En validación', 'pendiente'], rechazada: ['No aprobada', 'rechazada'] };
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 function detalleHoras(h) {
   return [
     h.extrasDiaLibre && `${h2(h.extrasDiaLibre)} h extra en día libre`,
@@ -280,43 +284,82 @@ function detalleHoras(h) {
     h.nocturnas && `${h2(h.nocturnas)} h nocturnas`,
   ].filter(Boolean);
 }
-function htmlTotales(t, chico = false) {
-  const items = [['Horas extra', t.extras, true], ['Día libre', t.diaLibre], ['Feriado', t.feriado], ['Extras en feriado', t.extrasFeriado]]
+function htmlTotales(t, chico = false, titulo = 'Horas extra aprobadas') {
+  const items = [[titulo, t.extras, true], ['Día libre', t.diaLibre], ['Feriado', t.feriado], ['Extras en feriado', t.extrasFeriado]]
     .filter(([, v, siempre]) => siempre || v > 0);
   return `<div class="totales-consulta${chico ? ' chico' : ''}">${items.map(([k, v]) => `<div><b>${h2(v)}</b><span>${k}</span></div>`).join('')}</div>`;
 }
+function resumenValidacion(t) {
+  const partes = [`${h2(t.extras)} h extra`, t.diaLibre && `${h2(t.diaLibre)} h día libre`, t.feriado && `${h2(t.feriado)} h feriado`, t.extrasFeriado && `${h2(t.extrasFeriado)} h extra en feriado`].filter(Boolean);
+  return partes.join(' · ');
+}
+function conteos(d) {
+  return [
+    d.aprobadas && `<span class="etq aprobada">✓ ${plural(d.aprobadas, 'aprobada', 'aprobadas')}</span>`,
+    d.enValidacion && `<span class="etq pendiente">⏳ ${d.enValidacion} en validación</span>`,
+    d.rechazadas && `<span class="etq rechazada">✕ ${plural(d.rechazadas, 'no aprobada', 'no aprobadas')}</span>`,
+  ].filter(Boolean).join(' ');
+}
+function lineaSolicitud(r) {
+  const [txtEstado, claseEstado] = ESTADO_COLAB[r.estado] || [r.estado, 'gris'];
+  const extra = r.horas.extras + r.horas.extrasDiaLibre;
+  const otros = detalleHoras({ ...r.horas, extrasDiaLibre: r.horas.extras ? r.horas.extrasDiaLibre : 0 });
+  const tipo = r.categoria && r.categoria !== 'NORMAL' ? ` · ${esc(CAT_TXT[r.categoria])}` : '';
+  const trabajadas = r.horasTrabajadas != null ? ` · ${h2(r.horasTrabajadas)} h registradas` : '';
+  return `<li class="linea-hora estado-${claseEstado}">
+    <div class="lh-fecha"><b>${esc(fechaCorta(r.fecha))}</b><span>${esc(r.entrada)}–${esc(r.salida)}</span></div>
+    <div class="lh-detalle">
+      <span><span class="etq ${claseEstado}">${txtEstado}</span>${trabajadas}${tipo}</span>
+      ${otros.length ? `<span>${otros.map(esc).join(' · ')}</span>` : ''}
+      ${r.estado === 'rechazada' && r.motivoRechazo ? `<span class="motivo-rechazo">Motivo: ${esc(r.motivoRechazo)}</span>` : ''}
+      ${r.tardio ? '<span class="etq tardio">Enviada tarde: se paga en este corte</span>' : ''}
+      <span class="pequeno suave">${esc(r.solicitud)}${r.motivo ? ` · ${esc(r.motivo)}` : ''}${r.enviadoEn ? ` · enviada ${esc(fechaHora(r.enviadoEn))}` : ''}</span>
+    </div>
+    <div class="lh-horas"><b>${h2(extra)}</b><span>h extra</span></div>
+  </li>`;
+}
 function htmlConsulta(d) {
   const notas = [
-    d.enValidacion && `<div class="aviso amarillo">⏳ Tiene <b>${d.enValidacion}</b> solicitud${d.enValidacion === 1 ? '' : 'es'} en validación: aparecerá${d.enValidacion === 1 ? '' : 'n'} aquí cuando su jefatura la${d.enValidacion === 1 ? '' : 's'} apruebe.</div>`,
-    d.rechazadas && `<div class="aviso rojo">❌ ${d.rechazadas} solicitud${d.rechazadas === 1 ? '' : 'es'} no fue${d.rechazadas === 1 ? '' : 'ron'} aprobada${d.rechazadas === 1 ? '' : 's'}. Si tiene dudas, consulte a su jefatura.</div>`,
+    d.enValidacion && `<div class="aviso amarillo">⏳ ${d.enValidacion === 1 ? 'Tiene 1 solicitud en validación' : `Tiene ${d.enValidacion} solicitudes en validación`}: <b>${resumenValidacion(d.totalesValidacion)}</b>. Se suman a sus horas aprobadas cuando su jefatura las apruebe.</div>`,
+    d.rechazadas && `<div class="aviso rojo">✕ ${d.rechazadas === 1 ? '1 solicitud no fue aprobada' : `${d.rechazadas} solicitudes no fueron aprobadas`}: vea el motivo abajo. Si tiene dudas, consulte a su jefatura.</div>`,
   ].filter(Boolean).join('');
   const cabeza = `<div class="tarjeta consulta-cabeza">
-      <div class="consulta-quien"><span class="insignia verde" aria-hidden="true">✓</span><div><b>${esc(d.nombre || 'Colaborador')}</b><div class="pequeno suave">Código ${esc(d.codigo)} · ${d.aprobadas} solicitud${d.aprobadas === 1 ? '' : 'es'} aprobada${d.aprobadas === 1 ? '' : 's'}</div></div></div>
-      ${d.aprobadas ? htmlTotales(d.totales) : '<p class="suave" style="margin:12px 0 0">Todavía no tiene horas extra aprobadas.</p>'}
+      <div class="consulta-quien"><span class="insignia verde" aria-hidden="true">✓</span><div><b>${esc(d.nombre || 'Colaborador')}</b><div class="pequeno suave">Código ${esc(d.codigo)} · ${plural(d.solicitudes, 'solicitud registrada', 'solicitudes registradas')}</div></div></div>
+      ${d.solicitudes ? `<div class="conteos-consulta">${conteos(d)}</div>${htmlTotales(d.totales)}` : '<p class="suave" style="margin:12px 0 0">Todavía no tiene solicitudes de horas extra registradas.</p>'}
       ${notas}
     </div>`;
   const cortes = d.cortes.map((g) => {
     const c = g.corte; const [txtEstado, claseEstado] = ESTADO_CORTE[c?.estado] || ['', 'gris'];
-    const filas = g.registros.map((r) => {
-      const extra = r.horas.extras + r.horas.extrasDiaLibre;
-      const otros = detalleHoras({ ...r.horas, extrasDiaLibre: r.horas.extras ? r.horas.extrasDiaLibre : 0 });
-      return `<li class="linea-hora">
-        <div class="lh-fecha"><b>${esc(fechaCorta(r.fecha))}</b><span>${esc(r.entrada)}–${esc(r.salida)}${r.categoria && r.categoria !== 'NORMAL' ? ` · ${esc(CAT_TXT[r.categoria])}` : ''}</span></div>
-        <div class="lh-detalle">${otros.length ? `<span>${otros.map(esc).join(' · ')}</span>` : ''}${r.tardio ? '<span class="etq tardio">Enviada tarde: se paga en este corte</span>' : ''}<span class="pequeno suave">${esc(r.solicitud)}${r.motivo ? ` · ${esc(r.motivo)}` : ''}</span></div>
-        <div class="lh-horas"><b>${h2(extra)}</b><span>h extra</span></div>
-      </li>`;
-    }).join('');
+    const val = g.totalesValidacion || {};
+    const hayVal = g.registros.some((r) => r.estado === 'pendiente');
     return `<section class="tarjeta corte-consulta">
       <div class="cc-cabeza">
         <div><h3>${c ? `Corte ${esc(c.nombre)}` : 'Sin corte asignado'}</h3>
           ${c ? `<div class="pequeno suave">Pago: <b>${esc(fechaLarga(c.fechaPago))}</b> · Excel ${esc(c.archivo.replace(/\.xlsx$/, ''))}</div>` : ''}</div>
         ${txtEstado ? `<span class="etq ${claseEstado}">${txtEstado}</span>` : ''}
       </div>
-      ${htmlTotales(g.totales, true)}
-      <ul class="lista-horas">${filas}</ul>
+      ${htmlTotales(g.totales, true, 'h extra aprobadas')}
+      ${hayVal ? `<div class="pequeno cc-validacion">⏳ En validación: <b>${resumenValidacion(val)}</b></div>` : ''}
+      <ul class="lista-horas">${g.registros.map(lineaSolicitud).join('')}</ul>
     </section>`;
   }).join('');
   return cabeza + cortes;
+}
+// Resumen en el formulario: al escribir el código se ven sus solicitudes recientes (evita registrar dos veces el mismo día).
+async function misSolicitudes(codigo) {
+  const caja = $('#mis-solicitudes');
+  caja.innerHTML = ''; caja.classList.add('oculto');
+  if (!codigo || estado.usuario) return;
+  try {
+    const d = await api('public/consulta', { metodo: 'POST', cuerpo: { codigo } });
+    if (codigo !== $('#codigo').value.trim() || !d.solicitudes) return;
+    const recientes = d.cortes.flatMap((g) => g.registros).sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0)).slice(0, 3);
+    caja.innerHTML = `<div class="ms-cabeza"><b>Sus solicitudes (${d.solicitudes})</b> ${conteos(d)}</div>
+      <ul>${recientes.map((r) => { const [t, cl] = ESTADO_COLAB[r.estado] || [r.estado, 'gris']; return `<li><span class="ms-fecha">${esc(fechaCorta(r.fecha))}</span> ${esc(r.entrada)}–${esc(r.salida)} · ${h2(r.horas.extras + r.horas.extrasDiaLibre)} h extra <span class="etq ${cl}">${t}</span></li>`; }).join('')}</ul>
+      <button type="button" class="enlace" id="ver-mis-solicitudes">Ver todas mis solicitudes</button>`;
+    caja.classList.remove('oculto');
+    $('#ver-mis-solicitudes').onclick = () => { $('#q-codigo').value = codigo; mostrarPestana('consultar'); consultar(); };
+  } catch { /* sin datos o sin conexión: no se muestra */ }
 }
 async function consultar() {
   const codigo = $('#q-codigo').value.trim();
