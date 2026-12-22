@@ -10,7 +10,7 @@ Aplicación web (celular y computadora) para registrar, aprobar y reportar horas
 | `/panel` | Panel de jefaturas y administración |
 
 ## Publicación en GitHub Pages
-La aplicación en un solo archivo (`index.html` en la raíz, con una copia idéntica en `docs/index.html`) se publica en **https://valerialeon98.github.io/Registro-Tiempo-Extra/** (*Settings → Pages → Deploy from a branch → main*; funciona con la carpeta "/ (root)" o "/docs"). Formulario: `…/Registro-Tiempo-Extra/#/registro`.
+La aplicación en un solo archivo (`index.html` en la raíz, con una copia idéntica en `docs/index.html`) se publica en **https://produccionvl.github.io/Registro-Tiempo-Extra/** (*Settings → Pages → Deploy from a branch → main*; funciona con la carpeta "/ (root)" o "/docs"). Formulario: `…/Registro-Tiempo-Extra/#/registro`.
 - Formulario del colaborador: `…/Registro-Tiempo-Extra/#/registro` · Panel: `…/#/panel`
 - En GitHub Pages los datos quedan **en el navegador del equipo donde se usa** (no se comparten entre celulares). Úsela en un equipo fijo del laboratorio y descargue el Excel de cada corte como respaldo. Para que cada operario registre desde su celular, conecte este mismo repositorio a Netlify (sección 1, opción A).
 
