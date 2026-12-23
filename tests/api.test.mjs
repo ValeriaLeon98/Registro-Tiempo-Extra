@@ -284,6 +284,40 @@ test('cerrar corte: pendientes pasan como tardíos al siguiente corte y el corte
   assert.equal(r.status, 200); assert.equal(r.data.tardio, true); assert.equal(r.data.corteId, `C-${actIni.replace(/-/g, '')}`);
 });
 
+test('editar inicio y fin del corte abierto: sin traslapes y sin dejar solicitudes fuera', async () => {
+  const cid = `C-${actIni.replace(/-/g, '')}`;
+  const regsDe = async (id) => (await admin.req('GET', `registros?corte=${id}`)).data.registros;
+  // una solicitud propia de hoy dentro del corte abierto
+  const r0 = await registrar(formA({ codigo: '555777', nombre: 'Prueba Corte Editado', fecha: HOY }));
+  assert.equal(r0.status, 200, JSON.stringify(r0.data)); assert.equal(r0.data.corteId, cid);
+  const tardiasAntes = (await regsDe(cid)).filter((x) => x.tardio).length;
+  assert.ok(tardiasAntes >= 1, 'hay tardías del corte anterior');
+  // no puede traslapar el corte anterior (cerrado) ni pasar de 16 días; jefatura no edita
+  let r = await admin.req('PUT', `cortes/${cid}`, { inicio: prevFin });
+  assert.equal(r.status, 400); assert.match(r.data.error, /traslapa/);
+  r = await admin.req('PUT', `cortes/${cid}`, { fin: sumarDias(actIni, 16) });
+  assert.equal(r.status, 400); assert.match(r.data.error, /16 días/);
+  r = await jefeB.req('PUT', `cortes/${cid}`, { inicio: sumarDias(actIni, 1) });
+  assert.equal(r.status, 403);
+  // correr el inicio un día: el nombre se actualiza y las tardías del corte anterior se quedan
+  r = await admin.req('PUT', `cortes/${cid}`, { inicio: sumarDias(actIni, 1) });
+  assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.corte.inicio, sumarDias(actIni, 1)); assert.equal(r.data.fuera, 0);
+  assert.equal((await regsDe(cid)).filter((x) => x.tardio).length, tardiasAntes);
+  // no se puede correr el inicio más allá de una solicitud propia: quedaría sin corte y no se pagaría
+  r = await admin.req('PUT', `cortes/${cid}`, { inicio: sumarDias(HOY, 1) });
+  assert.equal(r.status, 409); assert.match(r.data.error, /quedarían fuera de todo corte/);
+  // acortar el fin: la solicitud de hoy sale a "sin corte" y vuelve al corte al restaurar el fin
+  r = await admin.req('PUT', `cortes/${cid}`, { fin: sumarDias(HOY, -1) });
+  assert.equal(r.status, 200, JSON.stringify(r.data)); const fuera = r.data.fuera; assert.ok(fuera >= 1);
+  assert.ok((await regsDe('sin-corte')).some((x) => x.comprobante === r0.data.solicitud));
+  assert.ok((await regsDe(cid)).every((x) => x.fecha <= sumarDias(HOY, -1) || x.tardio), 'no quedan fechas fuera del corte');
+  r = await admin.req('PUT', `cortes/${cid}`, { inicio: actIni, fin: actFin });
+  assert.equal(r.status, 200); assert.equal(r.data.reasignados, fuera);
+  const vuelta = (await regsDe(cid)).find((x) => x.comprobante === r0.data.solicitud);
+  assert.ok(vuelta && !vuelta.tardio, 'regresa al corte sin marcarse tardía');
+  assert.equal(r.data.corte.nombre, (await admin.req('GET', 'base')).data.cortes.find((x) => x.id === cid).nombre);
+});
+
 test('nueva versión de configuración recalcula pendientes y no toca cerrados', async () => {
   const base = (await admin.req('GET', 'base')).data;
   const p = structuredClone(base.config.versiones.at(-1).params);

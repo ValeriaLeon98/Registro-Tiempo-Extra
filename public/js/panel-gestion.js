@@ -28,7 +28,7 @@ export async function vistaCortes(cont) {
       <p class="pequeno suave">${esAdmin()
         ? 'Cierra el período actual para archivarlo y empezar de cero: se descarga el <b>Excel final para Planillas</b> con lo aprobado y se abre el siguiente corte. Las solicitudes que sigan en validación pasan automáticamente al siguiente corte.'
         : 'Período de pago en curso. El cierre y el Excel para Planillas los hace administración.'}</p>
-      ${act ? filaCorte(act, hoy) : filaNuevo(sug)}
+      ${act ? filaCorte(act, hoy, limitesCorte(act)) : filaNuevo(sug)}
     </section>
     ${historial.length ? `<section class="tarjeta"><h2>Historial de cortes</h2><div class="tabla-envoltura"><table class="tabla-cortes"><thead><tr><th>Corte</th><th>Estado</th><th>Archivo Excel</th><th>Pago</th><th></th></tr></thead><tbody>
       ${historial.map((c) => `<tr><td><b>${esc(c.nombre)}</b><div class="pequeno suave">${dm(c.inicio)} – ${dm(c.fin)}</div></td>
@@ -43,7 +43,15 @@ export async function vistaCortes(cont) {
   enlazarCortes($('#v-cortes'), act);
 }
 
-function filaCorte(c, hoy) {
+/** Límites para editar el corte abierto: no puede traslapar el corte anterior ni el siguiente. */
+function limitesCorte(c) {
+  const otros = S.base.cortes.filter((x) => x.id !== c.id);
+  const prev = otros.filter((x) => x.fin < c.inicio).sort((a, b) => (a.fin < b.fin ? 1 : -1))[0] || null;
+  const sig = otros.filter((x) => x.inicio > c.fin).sort((a, b) => (a.inicio < b.inicio ? -1 : 1))[0] || null;
+  return { prev, sig, minIni: prev ? sumarDias(prev.fin, 1) : '', maxFin: sig ? sumarDias(sig.inicio, -1) : '' };
+}
+
+function filaCorte(c, hoy, lim) {
   const diaCorte = hoy >= c.fin;
   const dias = diffDias(c.inicio, c.fin) + 1;
   if (!esAdmin()) {
@@ -52,18 +60,21 @@ function filaCorte(c, hoy) {
   }
   return `<form class="corte-fila" id="f-corte-actual" novalidate>
       <label class="mini-etq" for="ca-inicio">Inicio del corte</label>
-      <input type="date" id="ca-inicio" value="${esc(c.inicio)}" disabled title="Empieza el día siguiente al corte anterior">
+      <input type="date" id="ca-inicio" value="${esc(c.inicio)}" ${lim.minIni ? `min="${esc(lim.minIni)}"` : ''} max="${esc(c.fin)}">
       <label class="mini-etq" for="ca-fin">Fin del corte</label>
-      <input type="date" id="ca-fin" value="${esc(c.fin)}" min="${esc(c.inicio)}" max="${esc(sumarDias(c.inicio, 15))}">
+      <input type="date" id="ca-fin" value="${esc(c.fin)}" min="${esc(c.inicio)}" ${lim.maxFin ? `max="${esc(lim.maxFin)}"` : ''}>
+      <button type="submit" class="boton" id="ca-guardar" style="display:none">Guardar fechas</button>
+      <button type="button" class="boton claro" id="ca-deshacer" style="display:none">Deshacer</button>
       <button type="button" class="boton verde" data-acc="cerrar-corte" data-id="${esc(c.id)}" ${diaCorte ? '' : 'disabled'}>Cerrar este corte</button>
     </form>
+    <div id="ca-cambio" class="pequeno" style="display:none;margin-top:6px"></div>
     <div class="corte-info pequeno">
       <span><b>${dias} días</b> · ${esc(c.nombre)}${hoy >= c.inicio && hoy <= c.fin ? ' · <span class="etq tardio">En curso</span>' : hoy > c.fin ? ' · <span class="etq pendiente">Listo para cerrar</span>' : ''}</span>
       <span>Excel: <b>${esc(excelDeCorte(c))}.xlsx</b></span>
       <span>Pago: <b>${fechaCorta(c.fechaPago)}</b> <button type="button" class="enlace" data-acc="pago" data-id="${esc(c.id)}">cambiar</button></span>
       <span id="ca-resumen" class="suave">Calculando…</span>
     </div>
-    ${diaCorte ? '' : `<div class="pequeno suave" style="margin-top:6px">“Cerrar este corte” se habilita el ${fechaLarga(c.fin)} (fin del corte). Si necesita cerrar antes, cambie el fin del corte.</div>`}
+    ${diaCorte ? '' : `<div class="pequeno suave" style="margin-top:6px">“Cerrar este corte” se habilita el ${fechaLarga(c.fin)} (fin del corte). Para cambiar las fechas, edite el inicio o el fin y toque <b>Guardar fechas</b>.</div>`}
     <div class="acciones" style="margin-top:10px">
       <button class="boton claro mini" data-acc="borrador" data-id="${esc(c.id)}" title="Mismo formato de Planillas con lo aprobado hasta ahora">⬇ Descargar Excel (avance)</button>
       <button class="boton claro mini" data-acc="ver" data-id="${esc(c.id)}">Ver registros</button>
@@ -91,18 +102,8 @@ function enlazarCortes(raiz, act) {
       const el = $('#ca-resumen'); if (el) el.innerHTML = `<b>${ap.length}</b> aprobada(s) · ${h2(ext)} h extra · <b>${pe.length}</b> en validación`;
     }).catch(() => { const el = $('#ca-resumen'); if (el) el.textContent = ''; });
   }
-  // Cambiar el fin del corte: se guarda al instante y los plazos se ajustan solos
-  $('#ca-fin')?.addEventListener('change', async (e) => {
-    const fin = e.target.value;
-    if (!fechaValida(fin) || fin < act.inicio) { toast('El fin debe ser igual o posterior al inicio.', true); e.target.value = act.fin; return; }
-    if (diffDias(act.inicio, fin) + 1 > 16) { toast('Un corte puede tener como máximo 16 días (columnas de la plantilla).', true, 6000); e.target.value = act.fin; return; }
-    const pago = sumarDias(fin, diffDias(act.fin, act.fechaPago));
-    try {
-      const r = await api('cortes/' + encodeURIComponent(act.id), { metodo: 'PUT', cuerpo: { fin, ...plazos(fin, pago) } });
-      toast(`Fin del corte: ${fechaLarga(fin)}${r.reasignados ? ` · ${r.reasignados} solicitud(es) asignada(s)` : ''}.`);
-      await vistaCortes($('#vista'));
-    } catch (err) { toast(err.message, true, 7000); e.target.value = act.fin; }
-  });
+  // Editar inicio y fin del corte abierto: se valida al escribir y se guarda con "Guardar fechas".
+  if (act && esAdmin() && $('#f-corte-actual')) enlazarEdicionCorte(act);
   // Abrir el primer corte (o uno nuevo si no hay ninguno abierto)
   const infoNuevo = () => {
     const i = $('#cn-inicio')?.value; const f = $('#cn-fin')?.value; const el = $('#cn-info'); if (!el || !fechaValida(i) || !fechaValida(f)) return;
@@ -129,6 +130,66 @@ function enlazarCortes(raiz, act) {
     if (acc === 'cerrar-corte') await modalCerrar(c);
     if (acc === 'pago') await cambiarPago(c);
     if (acc === 'copias') await verCopias(c, raiz.querySelector(`[data-copias="${CSS.escape(c.id)}"]`));
+  });
+}
+
+/** Edición de las fechas del corte abierto (inicio y fin). Los plazos y la fecha de pago se corren con el fin. */
+function enlazarEdicionCorte(act) {
+  const lim = limitesCorte(act);
+  const fIni = $('#ca-inicio'); const fFin = $('#ca-fin'); const info = $('#ca-cambio');
+  const bGuardar = $('#ca-guardar'); const bDeshacer = $('#ca-deshacer');
+  const corta = (f) => fechaLarga(f).replace(/^[^,]*, /, '');
+  // La fecha de pago se mantiene si sigue siendo posterior al fin; si no, se corre con el fin (se puede cambiar aparte).
+  const pagoPara = (fin) => (act.fechaPago > fin ? act.fechaPago : sumarDias(fin, Math.max(1, diffDias(act.fin, act.fechaPago))));
+  const revisar = () => {
+    const inicio = fIni.value; const fin = fFin.value;
+    fFin.min = inicio || act.inicio; fIni.max = fin || act.fin;
+    const cambio = inicio !== act.inicio || fin !== act.fin;
+    let error = ''; let nota = '';
+    if (!fechaValida(inicio) || !fechaValida(fin)) error = 'Escriba las dos fechas.';
+    else if (fin < inicio) error = 'El fin debe ser igual o posterior al inicio.';
+    else if (lim.minIni && inicio < lim.minIni) error = `Se traslapa con el corte anterior (${lim.prev.nombre}${lim.prev.estado === 'cerrado' ? ', ya cerrado' : ''}). El inicio puede ser desde el ${corta(lim.minIni)}.`;
+    else if (lim.maxFin && fin > lim.maxFin) error = `Se traslapa con el corte ${lim.sig.nombre}. El fin puede ser hasta el ${corta(lim.maxFin)}.`;
+    else if (diffDias(inicio, fin) + 1 > 16) error = `${diffDias(inicio, fin) + 1} días: un corte puede tener como máximo 16 días (columnas de la plantilla).`;
+    else {
+      nota = `Nuevo corte: <b>${diffDias(inicio, fin) + 1} días</b> · ${esc(corta(inicio))} – ${esc(corta(fin))} · Excel <b>${esc(excelDeCorte({ fin }))}.xlsx</b> · Pago: <b>${esc(fechaCorta(pagoPara(fin)))}</b>`;
+      if (lim.minIni && inicio > lim.minIni) {
+        const hueco = inicio === sumarDias(lim.minIni, 1) ? `El ${corta(lim.minIni)}` : `Del ${corta(lim.minIni)} al ${corta(sumarDias(inicio, -1))}`;
+        nota += `<div class="aviso amarillo" style="margin-top:6px">${esc(hueco)} no queda en ningún corte: lo que se registre con esa fecha no saldrá en ningún Excel.</div>`;
+      }
+    }
+    info.style.display = cambio ? '' : 'none';
+    info.innerHTML = error ? `<span style="color:var(--rojo);font-weight:600">${esc(error)}</span>` : nota;
+    bGuardar.style.display = cambio && !error ? '' : 'none';
+    bDeshacer.style.display = cambio ? '' : 'none';
+    return { inicio, fin, ok: cambio && !error };
+  };
+  fIni.addEventListener('input', revisar); fFin.addEventListener('input', revisar);
+  fIni.addEventListener('change', revisar); fFin.addEventListener('change', revisar);
+  bDeshacer.addEventListener('click', () => { fIni.value = act.inicio; fFin.value = act.fin; revisar(); });
+  $('#f-corte-actual').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { inicio, fin, ok } = revisar(); if (!ok) return;
+    bGuardar.disabled = true;
+    try {
+      // Antes de guardar: ¿qué solicitudes quedan fuera de las fechas nuevas?
+      const regs = (await api('registros?corte=' + encodeURIComponent(act.id))).registros;
+      const propias = regs.filter((r) => !(r.tardio && r.corteOriginalId && r.corteOriginalId !== act.id));
+      const antes = propias.filter((r) => r.fecha < inicio);
+      if (antes.length) {
+        toast(`Hay ${antes.length} solicitud(es) con fecha anterior al ${corta(inicio)}: quedarían fuera de todo corte y no se pagarían. Corrija su fecha o elija otro inicio.`, true, 9000);
+        return;
+      }
+      const despues = propias.filter((r) => r.fecha > fin);
+      if (despues.length && !confirm(`${despues.length} solicitud(es) con fecha posterior al ${corta(fin)} salen de este corte.\n\nNo se pierden: pasan al siguiente corte cuando se abra (al cerrar este).\n\n¿Guardar las fechas nuevas?`)) return;
+      const cuerpo = { inicio, fin };
+      if (fin !== act.fin) Object.assign(cuerpo, plazos(fin, pagoPara(fin)));
+      const r = await api('cortes/' + encodeURIComponent(act.id), { metodo: 'PUT', cuerpo });
+      const extra = [r.reasignados ? `${r.reasignados} solicitud(es) asignada(s)` : '', r.fuera ? `${r.fuera} pasan al siguiente corte` : ''].filter(Boolean).join(' · ');
+      toast(`Corte actualizado: ${corta(inicio)} – ${corta(fin)}${extra ? ' · ' + extra : ''}.`, false, 6000);
+      await vistaCortes($('#vista'));
+    } catch (err) { toast(err.message, true, 9000); }
+    finally { bGuardar.disabled = false; }
   });
 }
 

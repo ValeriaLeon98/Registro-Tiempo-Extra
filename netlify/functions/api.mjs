@@ -6,10 +6,10 @@ import {
 } from '../lib/auth.mjs';
 import {
   obtenerConfig, obtenerFeriados, obtenerColaboradores, obtenerCortes, validarCorte, cargarVarios, alertasCruzadas, hoyCR, ahoraISO,
-  completarParams, validarColaborador, bitacora, paramsPara, claveDoc,
+  completarParams, validarColaborador, bitacora, paramsPara, claveDoc, cargarRegistros,
 } from '../lib/datos.mjs';
 import {
-  crearRegistro, accionRegistros, corregirRegistro, cerrarCorte, reasignarSinCorte, recalcularPendientes, buscarColaboradorPublico, consultarSolicitudes, limitarConsultas,
+  crearRegistro, accionRegistros, corregirRegistro, cerrarCorte, reasignarSinCorte, sacarFueraDeRango, fueraDeRango, recalcularPendientes, buscarColaboradorPublico, consultarSolicitudes, limitarConsultas,
 } from '../lib/registros.mjs';
 import { generarExcel, nombreArchivo } from '../lib/excel.mjs';
 import { correoConfigurado, enviarResumenDiario, construirResumenes } from '../lib/correo.mjs';
@@ -252,7 +252,8 @@ async function manejar(req, ip = '') {
     };
     await actualizar('cortes', (d) => {
       const e = validarCorte(nuevo, d.lista);
-      if (d.lista.some((c) => c.id === nuevo.id)) e.push('Ya existe un corte con esa fecha de inicio.');
+      // El id sale del inicio; si un corte editado ya usa ese id, se le agrega un sufijo.
+      for (let k = 2, base = nuevo.id; d.lista.some((c) => c.id === nuevo.id); k++) nuevo.id = `${base}-${k}`;
       if (e.length) throw new HttpError(400, e[0], { errores: e });
       d.lista.push(nuevo); d.lista.sort((a, c) => (a.inicio < c.inicio ? -1 : 1)); return d;
     }, { lista: [] });
@@ -263,21 +264,34 @@ async function manejar(req, ip = '') {
   if ((pr = es('PUT', 'cortes/:id'))) {
     if (u.rol !== 'admin') throw new HttpError(403, 'Solo administradores.');
     const b = await cuerpo(req);
-    let editado;
+    let editado; let antes;
+    const regsCorte = b.inicio ? await cargarRegistros(pr.id) : [];
     await actualizar('cortes', (d) => {
       const c = d.lista.find((x) => x.id === pr.id);
       if (!c) throw new HttpError(404, 'Corte no encontrado.');
       if (c.estado === 'cerrado') throw new HttpError(409, 'Un corte cerrado no se modifica.');
-      // Si el nombre era el automático (las fechas), se actualiza con el nuevo fin.
-      const nombreAuto = c.nombre === nombreCorte(c.inicio, c.fin) && fechaValida(b.fin || '') ? nombreCorte(c.inicio, b.fin) : c.nombre;
-      const cambio = { ...c, nombre: String(b.nombre || nombreAuto).trim(), limiteEnvio: b.limiteEnvio || c.limiteEnvio, limiteAprobacion: b.limiteAprobacion || c.limiteAprobacion, fechaPago: b.fechaPago || c.fechaPago, fin: b.fin || c.fin };
+      // Inicio y fin del corte abierto se pueden cambiar (sin traslapar otros cortes y con 16 días como máximo).
+      const inicio = b.inicio || c.inicio; const fin = b.fin || c.fin;
+      // Si el nombre era el automático (las fechas), se actualiza con las fechas nuevas.
+      const nombreAuto = c.nombre === nombreCorte(c.inicio, c.fin) && fechaValida(inicio) && fechaValida(fin) ? nombreCorte(inicio, fin) : c.nombre;
+      const cambio = { ...c, nombre: String(b.nombre || nombreAuto).trim(), limiteEnvio: b.limiteEnvio || c.limiteEnvio, limiteAprobacion: b.limiteAprobacion || c.limiteAprobacion, fechaPago: b.fechaPago || c.fechaPago, inicio, fin };
       const e = validarCorte(cambio, d.lista, c.id);
       if (e.length) throw new HttpError(400, e[0], { errores: e });
+      // Correr el inicio hacia adelante no puede dejar solicitudes sin corte: esos días ya no los cubre ningún corte
+      // (el anterior está cerrado) y no saldrían en ningún Excel. Primero hay que corregir su fecha.
+      const antesDelInicio = regsCorte.filter((r) => r.fecha < inicio && fueraDeRango(cambio, r)).sort((x, y) => (x.fecha < y.fecha ? -1 : 1));
+      if (antesDelInicio.length) {
+        const f = (x) => `${x.slice(8, 10)}/${x.slice(5, 7)}`;
+        throw new HttpError(409, `No se puede iniciar el corte el ${f(inicio)}: hay ${antesDelInicio.length} solicitud(es) con fecha anterior (${[...new Set(antesDelInicio.map((r) => f(r.fecha)))].join(', ')}) que quedarían fuera de todo corte y no se pagarían. Corrija su fecha o elija un inicio igual o anterior al ${f(antesDelInicio[0].fecha)}.`);
+      }
+      antes = { inicio: c.inicio, fin: c.fin };
       Object.assign(c, cambio, { editadoPor: u.email, editadoEn: ahoraISO() }); editado = c; return d;
     }, { lista: [] });
+    // Solicitudes cuya fecha ya no entra en el corte: salen a "sin corte" (o al corte abierto que cubra su fecha).
+    const fuera = await sacarFueraDeRango(editado);
     const reasignados = await reasignarSinCorte();
-    await bitacora(u, 'corte:editar', { id: pr.id });
-    return json({ ok: true, corte: editado, reasignados });
+    await bitacora(u, 'corte:editar', { id: pr.id, antes, despues: { inicio: editado.inicio, fin: editado.fin }, fuera, reasignados });
+    return json({ ok: true, corte: editado, reasignados, fuera });
   }
   if ((pr = es('POST', 'cortes/:id/cerrar'))) {
     return json({ ok: true, ...(await cerrarCorte(u, pr.id)) });

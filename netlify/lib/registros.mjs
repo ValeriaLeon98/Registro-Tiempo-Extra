@@ -355,6 +355,24 @@ export async function cerrarCorte(u, id) {
   return { trasladados: pendientes.length, destino: sig?.nombre || null };
 }
 
+/** Fuera de rango: tras cambiar el inicio o el fin de un corte, sus solicitudes con fecha fuera de las nuevas fechas
+ * salen a "sin corte" (reasignarSinCorte las lleva luego al corte abierto que cubra su fecha, si existe).
+ * Las tardías que vinieron de un corte anterior ya cerrado se quedan: su fecha nunca estuvo en este corte. */
+export const fueraDeRango = (c, r) => (r.fecha < c.inicio || r.fecha > c.fin) && !(r.tardio && r.corteOriginalId && r.corteOriginalId !== c.id);
+
+export async function sacarFueraDeRango(c) {
+  const regs = await cargarRegistros(c.id);
+  let n = 0;
+  for (const r of regs) {
+    if (!fueraDeRango(c, r)) continue;
+    const m = { ...structuredClone(r), corteId: null, tardio: false, corteOriginalId: null };
+    m.historial.push({ en: ahoraISO(), por: 'sistema', accion: 'fuera del corte', detalle: `${c.id}: la fecha ya no entra en ${c.inicio} – ${c.fin}` });
+    await moverRegistro(m, c.id, null);
+    n++;
+  }
+  return n;
+}
+
 /** Reasigna los registros que no tenían corte (se llama al crear o editar cortes). */
 export async function reasignarSinCorte() {
   const cortes = await obtenerCortes();
