@@ -270,7 +270,7 @@ async function manejar(req, ip = '') {
       const c = d.lista.find((x) => x.id === pr.id);
       if (!c) throw new HttpError(404, 'Corte no encontrado.');
       if (c.estado === 'cerrado') throw new HttpError(409, 'Un corte cerrado no se modifica.');
-      // Inicio y fin del corte abierto se pueden cambiar (sin traslapar otros cortes y con 16 días como máximo).
+      // Inicio y fin del corte abierto se pueden cambiar (sin traslapar otros cortes y con MAX_DIAS_CORTE días como máximo).
       const inicio = b.inicio || c.inicio; const fin = b.fin || c.fin;
       // Si el nombre era el automático (las fechas), se actualiza con las fechas nuevas.
       const nombreAuto = c.nombre === nombreCorte(c.inicio, c.fin) && fechaValida(inicio) && fechaValida(fin) ? nombreCorte(inicio, fin) : c.nombre;
@@ -306,6 +306,9 @@ async function manejar(req, ip = '') {
     if (tipo === 'final' && hoyCR() < corte.fin) throw new HttpError(409, `El reporte final se habilita el día de corte (${corte.fin}). Use el borrador mientras tanto.`);
     let cierre = null;
     if (tipo === 'final' && b.cerrar && corte.estado === 'abierto') {
+      // Primero se comprueba que el Excel se puede generar: si falla, el corte NO se cierra (no queda cerrado sin Excel).
+      try { await excelDeCorte(corte, tipo, u, ahoraISO()); }
+      catch (e) { throw new HttpError(409, `No se cerró el corte: el Excel no se pudo generar (${e.message}).`); }
       cierre = await cerrarCorte(u, corte.id);
       cortes = await obtenerCortes(); corte = cortes.find((c) => c.id === pr.id);
     }

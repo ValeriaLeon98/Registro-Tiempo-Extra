@@ -225,7 +225,8 @@ async function llenarGrilla(zip, nombreHoja, info, sst, datos) {
   const cPend = colTexto(/^pendientes$/i); const cTot = colTexto(/horas a pagar/i); const cFer = colTexto(/^feriados$/i);
   if (!bloques.length || !cPend || !cTot || !cFer) throw new Error(`La hoja ${nombreHoja} no tiene la estructura esperada (bloques de días, Pendientes, Horas a pagar, Feriados).`);
   const nDias = diffDias(corte.inicio, corte.fin) + 1;
-  if (nDias > bloques.length) throw new Error(`El corte tiene ${nDias} días y la hoja ${nombreHoja} solo ${bloques.length} columnas de día.`);
+  // Si el corte tiene más días que columnas de día en esta hoja (hasta 18 días), los que no caben se suman en Pendientes.
+  const diasFuera = Math.max(0, nDias - bloques.length);
   const refInicio = formulaDe(csDias.find((c) => colANum(c.col) === bloques[0])).replace(/\$/g, '');
   const pIni = partir(refInicio);
 
@@ -365,6 +366,14 @@ async function llenarGrilla(zip, nombreHoja, info, sst, datos) {
       val[colIni] = c.departamento || params.grupos?.[c.grupo]?.departamento || c.grupo;
       val[colIni + 1] = /^[1-9]\d{0,14}$/.test(c.codigo) ? Number(c.codigo) : String(c.codigo);
       val[colIni + 2] = c.nombre;
+    }
+    if (a && diasFuera) {
+      a.dias.slice(bloques.length).forEach((d, j) => {
+        if (!(d.ext || d.libre || d.noct)) return;
+        a.pend.ext += d.ext; a.pend.libre += d.libre; a.pend.noct += d.noct;
+        a.comentarios.push(`Pendientes del ${dm(sumarDias(corte.inicio, bloques.length + j))} (día ${bloques.length + j + 1} del corte; la hoja tiene ${bloques.length} columnas de día): ${[d.ext && `${nf(d.ext)} h extra`, d.libre && `${nf(d.libre)} h día libre`, d.noct && `${nf(d.noct)} h noct`].filter(Boolean).join(', ')}`);
+      });
+      a.dias = a.dias.slice(0, bloques.length);
     }
     if (a) {
       a.dias.forEach((d, k) => { val[bloques[k]] = redondo(d.ext); val[bloques[k] + 1] = redondo(d.libre); val[bloques[k] + 2] = redondo(d.noct); });

@@ -292,11 +292,15 @@ test('editar inicio y fin del corte abierto: sin traslapes y sin dejar solicitud
   assert.equal(r0.status, 200, JSON.stringify(r0.data)); assert.equal(r0.data.corteId, cid);
   const tardiasAntes = (await regsDe(cid)).filter((x) => x.tardio).length;
   assert.ok(tardiasAntes >= 1, 'hay tardías del corte anterior');
-  // no puede traslapar el corte anterior (cerrado) ni pasar de 16 días; jefatura no edita
+  // no puede traslapar el corte anterior (cerrado) ni pasar de 18 días; jefatura no edita
   let r = await admin.req('PUT', `cortes/${cid}`, { inicio: prevFin });
   assert.equal(r.status, 400); assert.match(r.data.error, /traslapa/);
-  r = await admin.req('PUT', `cortes/${cid}`, { fin: sumarDias(actIni, 16) });
-  assert.equal(r.status, 400); assert.match(r.data.error, /16 días/);
+  r = await admin.req('PUT', `cortes/${cid}`, { fin: sumarDias(actIni, 18) });
+  assert.equal(r.status, 400); assert.match(r.data.error, /18 días/);
+  r = await admin.req('PUT', `cortes/${cid}`, { fin: sumarDias(actIni, 17), limiteEnvio: sumarDias(actIni, 18), limiteAprobacion: sumarDias(actIni, 19) });
+  assert.equal(r.status, 200, '18 días sí se permiten');
+  r = await admin.req('PUT', `cortes/${cid}`, { fin: actFin, limiteEnvio: sumarDias(actFin, 1), limiteAprobacion: sumarDias(actFin, 2) });
+  assert.equal(r.status, 200);
   r = await jefeB.req('PUT', `cortes/${cid}`, { inicio: sumarDias(actIni, 1) });
   assert.equal(r.status, 403);
   // correr el inicio un día: el nombre se actualiza y las tardías del corte anterior se quedan

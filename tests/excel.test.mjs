@@ -142,6 +142,32 @@ test('Excel: cada hora va al día del corte (miércoles 9 dic, 3 h → columna d
   assert.deepEqual([...new Set(cols)].sort(), ['AC', 'AF', 'AI', 'AL', 'AO', 'AR', 'AU', 'AX', 'BA', 'BD', 'E', 'H', 'K', 'N', 'Q', 'T', 'W', 'Z'].sort(), 'solo columnas HRS EXTRAS');
 });
 
+test('Excel: corte de 18 días → los días sin columna en la hoja se suman en Pendientes, con comentario de la fecha', async () => {
+  const corte18 = { id: 'C-20261207', nombre: '7 dic – 24 dic 2026', inicio: '2026-12-07', fin: '2026-12-24', fechaPago: '2026-12-29' };
+  const turnoC = colaboradores.find((c) => c.grupo === 'Turno C' && !c.hoja);
+  const base = (o) => ({ ...registro, ...o, calc: { ...registro.calc, ...o.calc, horas: { ...registro.calc.horas, extras: 0, ...o.calc.horas } } });
+  const regs = [
+    base({ id: 'a17', comprobante: 'HE-2026-00171', fecha: '2026-12-23', calc: { horas: { extras: 2 } } }), // día 17: DIURNA tiene 17 columnas
+    base({ id: 'a18', comprobante: 'HE-2026-00181', fecha: '2026-12-24', calc: { horas: { extras: 3 } } }), // día 18: no tiene columna → Pendientes
+    base({ id: 'c17', comprobante: 'HE-2026-00172', codigo: turnoC.codigo, nombre: turnoC.nombre, grupo: 'Turno C', turno: 'Turno C', fecha: '2026-12-23', calc: { horas: { extras: 1.5 } } }), // NOCTURNA: 16 columnas
+  ];
+  const out = await generarExcel({ plantilla, corte: corte18, registros: regs, colaboradores, tipo: 'final', generadoPor: 'p', generadoEn: 'x', params: structuredClone(DEFAULT_PARAMS) });
+  const zipOut = await JSZip.loadAsync(out.bytes);
+  const sx = await zipOut.file('xl/sharedStrings.xml').async('string');
+  const leer = async (hoja, codigo) => {
+    const xml = await hojaXml(zipOut, hoja); const fila = (await codigosPorFila(zipOut, xml)).get(codigo);
+    return { xml, valor: (col) => { const m = new RegExp(`<c r="${col}${fila}"[^>]*>(?:<f>[^<]*</f>)?<v>([^<]*)</v>`).exec(xml); return m ? Number(m[1]) : null; } };
+  };
+  const d = await leer('DIURNA', turnoA.codigo);
+  assert.equal(d.valor('BA'), 2, 'día 17 en la última columna de día de DIURNA');
+  assert.equal(d.valor('BD'), 3, 'día 18 en Pendientes');
+  assert.equal(d.valor('BG'), 5, 'Horas a pagar incluye Pendientes');
+  assert.ok((d.xml + sx).includes('Pendientes del 24/12 (día 18 del corte; la hoja tiene 17 columnas de día): 3 h extra'));
+  const n = await leer('NOCTURNA', turnoC.codigo);
+  assert.equal(n.valor('BA'), 1.5, 'NOCTURNA: día 17 en Pendientes');
+  assert.equal(n.valor('BD'), 1.5, 'NOCTURNA: Horas a pagar incluye Pendientes');
+});
+
 test('Excel: feriado trabajado → 8 en HRS FERIADO (y la fecha en DÍA FERIADO); día libre → 8 en HRS DÍA LIBRE de ese día', async () => {
   const { calcularJornada } = await import('../public/js/calc.js');
   const P = structuredClone(DEFAULT_PARAMS);

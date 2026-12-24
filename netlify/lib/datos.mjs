@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { leer, actualizar, HttpError } from './store.mjs';
 import {
-  DEFAULT_PARAMS, calcularJornada, versionVigente, sumarDias, fechaValida, hhmmAMin, normalizarCodigo, diffDias, GRUPOS_BASE, nombreCoincide,
+  DEFAULT_PARAMS, calcularJornada, versionVigente, sumarDias, fechaValida, hhmmAMin, normalizarCodigo, diffDias, GRUPOS_BASE, nombreCoincide, MAX_DIAS_CORTE,
 } from '../../public/js/calc.js';
 import SEMILLA_COLABORADORES from './seed-colaboradores.mjs';
 
@@ -114,7 +114,7 @@ export function validarCorte(c, lista, idPropio = null) {
   if (e.length) return e;
   if (c.fin < c.inicio) e.push('El fin debe ser posterior al inicio.');
   const dias = diffDias(c.inicio, c.fin) + 1;
-  if (dias > 16) e.push('Un corte puede tener como máximo 16 días (columnas disponibles en la plantilla).');
+  if (dias > MAX_DIAS_CORTE) e.push(`Un corte puede tener como máximo ${MAX_DIAS_CORTE} días.`);
   if (c.limiteEnvio < c.fin) e.push('El límite de envío no puede ser antes del fin del corte.');
   if (c.limiteAprobacion < c.limiteEnvio) e.push('El límite de aprobación no puede ser antes del límite de envío.');
   for (const o of lista) {

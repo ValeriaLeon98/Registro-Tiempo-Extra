@@ -130,6 +130,10 @@ export function redondearCuarto(min, modo = 'cercano') {
   return Math.max(0, n) * 0.25;
 }
 
+/** Largo máximo de un corte de pago (días). Los días que no caben en las columnas de una hoja de la plantilla
+ * se suman en su columna Pendientes, que entra en el total "Horas a pagar". */
+export const MAX_DIAS_CORTE = 18;
+
 export const FRACCIONES = Array.from({ length: 48 }, (_, i) => (i + 1) * 0.25);
 
 export function textoFraccion(h) {

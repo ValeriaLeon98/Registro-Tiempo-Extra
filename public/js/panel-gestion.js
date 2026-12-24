@@ -1,6 +1,6 @@
 // Panel: cortes y reportes, colaboradores, configuración, usuarios y cuenta.
 import { api, $, $$, esc, toast, h2, fechaLarga, fechaCorta, fechaHora, abrirModal, descargarRespuesta } from './comun.js';
-import { DIAS_SEMANA, HOJAS_EXCEL, sumarDias, diffDias, normalizarTexto, fechaValida } from './calc.js';
+import { DIAS_SEMANA, HOJAS_EXCEL, sumarDias, diffDias, normalizarTexto, fechaValida, MAX_DIAS_CORTE } from './calc.js';
 import { S, esAdmin, cargarBase, gruposPropios, opcionesGrupo, versionHoy, excelDeCorte } from './panel-estado.js';
 
 const MODALIDAD_TXT = { semanal: 'Semanal', quincenal: 'Quincenal / mensual' };
@@ -10,6 +10,8 @@ const finDeMes = (f) => { const d = new Date(Date.UTC(Number(f.slice(0, 4)), Num
 // Pantalla simple: el corte actual con su INICIO y FIN y un botón "Cerrar este corte" que descarga el Excel final,
 // archiva el corte y abre el siguiente. Debajo, el historial de cortes.
 const dm = (f) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
+// Cortes de 17 o 18 días: la plantilla tiene 16 columnas de día (NOCTURNA y CEDIS) o 17 (DIURNA y MIXTA).
+const AVISO_PENDIENTES = 'Más de 16 días: en el Excel, las horas de los días que no tienen columna en la hoja (NOCTURNA y CEDIS tienen 16; DIURNA y MIXTA, 17) se suman en la columna <b>Pendientes</b>, con un comentario de la fecha. El total de horas a pagar no cambia.';
 
 /** Corte que toca gestionar: el abierto más antiguo (si el anterior sigue abierto, primero se cierra ese). */
 function corteActual() { return [...S.base.cortes].filter((c) => c.estado === 'abierto').sort((a, b) => (a.inicio < b.inicio ? -1 : 1))[0] || null; }
@@ -74,6 +76,7 @@ function filaCorte(c, hoy, lim) {
       <span>Pago: <b>${fechaCorta(c.fechaPago)}</b> <button type="button" class="enlace" data-acc="pago" data-id="${esc(c.id)}">cambiar</button></span>
       <span id="ca-resumen" class="suave">Calculando…</span>
     </div>
+    ${dias > 16 ? `<div class="aviso info pequeno" style="margin-top:8px">${AVISO_PENDIENTES}</div>` : ''}
     ${diaCorte ? '' : `<div class="pequeno suave" style="margin-top:6px">“Cerrar este corte” se habilita el ${fechaLarga(c.fin)} (fin del corte). Para cambiar las fechas, edite el inicio o el fin y toque <b>Guardar fechas</b>.</div>`}
     <div class="acciones" style="margin-top:10px">
       <button class="boton claro mini" data-acc="borrador" data-id="${esc(c.id)}" title="Mismo formato de Planillas con lo aprobado hasta ahora">⬇ Descargar Excel (avance)</button>
@@ -108,7 +111,7 @@ function enlazarCortes(raiz, act) {
   const infoNuevo = () => {
     const i = $('#cn-inicio')?.value; const f = $('#cn-fin')?.value; const el = $('#cn-info'); if (!el || !fechaValida(i) || !fechaValida(f)) return;
     const n = diffDias(i, f) + 1;
-    el.textContent = n > 16 ? `${n} días: la plantilla admite como máximo 16 días por corte.` : n < 1 ? 'El fin debe ser posterior al inicio.' : `${n} días · Excel ${excelDeCorte({ fin: f })}.xlsx`;
+    el.textContent = n > MAX_DIAS_CORTE ? `${n} días: un corte puede tener como máximo ${MAX_DIAS_CORTE} días.` : n < 1 ? 'El fin debe ser posterior al inicio.' : `${n} días · Excel ${excelDeCorte({ fin: f })}.xlsx`;
   };
   $('#f-corte-nuevo')?.addEventListener('input', infoNuevo); infoNuevo();
   $('#f-corte-nuevo')?.addEventListener('submit', async (e) => {
@@ -150,9 +153,10 @@ function enlazarEdicionCorte(act) {
     else if (fin < inicio) error = 'El fin debe ser igual o posterior al inicio.';
     else if (lim.minIni && inicio < lim.minIni) error = `Se traslapa con el corte anterior (${lim.prev.nombre}${lim.prev.estado === 'cerrado' ? ', ya cerrado' : ''}). El inicio puede ser desde el ${corta(lim.minIni)}.`;
     else if (lim.maxFin && fin > lim.maxFin) error = `Se traslapa con el corte ${lim.sig.nombre}. El fin puede ser hasta el ${corta(lim.maxFin)}.`;
-    else if (diffDias(inicio, fin) + 1 > 16) error = `${diffDias(inicio, fin) + 1} días: un corte puede tener como máximo 16 días (columnas de la plantilla).`;
+    else if (diffDias(inicio, fin) + 1 > MAX_DIAS_CORTE) error = `${diffDias(inicio, fin) + 1} días: un corte puede tener como máximo ${MAX_DIAS_CORTE} días.`;
     else {
       nota = `Nuevo corte: <b>${diffDias(inicio, fin) + 1} días</b> · ${esc(corta(inicio))} – ${esc(corta(fin))} · Excel <b>${esc(excelDeCorte({ fin }))}.xlsx</b> · Pago: <b>${esc(fechaCorta(pagoPara(fin)))}</b>`;
+      if (diffDias(inicio, fin) + 1 > 16) nota += `<div class="aviso info" style="margin-top:6px">${AVISO_PENDIENTES}</div>`;
       if (lim.minIni && inicio > lim.minIni) {
         const hueco = inicio === sumarDias(lim.minIni, 1) ? `El ${corta(lim.minIni)}` : `Del ${corta(lim.minIni)} al ${corta(sumarDias(inicio, -1))}`;
         nota += `<div class="aviso amarillo" style="margin-top:6px">${esc(hueco)} no queda en ningún corte: lo que se registre con esa fecha no saldrá en ningún Excel.</div>`;
@@ -197,7 +201,7 @@ function enlazarEdicionCorte(act) {
 function siguienteCorte(ult) {
   const quincenal = ['01', '16'].includes(ult.inicio.slice(8)) && (ult.fin.slice(8) === '15' || ult.fin === finDeMes(ult.fin));
   const inicio = sumarDias(ult.fin, 1);
-  const fin = quincenal ? (inicio.slice(8) === '01' ? inicio.slice(0, 8) + '15' : finDeMes(inicio)) : sumarDias(inicio, Math.min(diffDias(ult.inicio, ult.fin), 15));
+  const fin = quincenal ? (inicio.slice(8) === '01' ? inicio.slice(0, 8) + '15' : finDeMes(inicio)) : sumarDias(inicio, Math.min(diffDias(ult.inicio, ult.fin), MAX_DIAS_CORTE - 1));
   return { inicio, fin };
 }
 
